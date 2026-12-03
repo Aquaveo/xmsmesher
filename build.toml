@@ -12,9 +12,9 @@ endif()
 """
 
 xms_dependencies = [
-    { name = "xmscore", version = "7.0.13" },
-    { name = "xmsgrid", version = "9.1.1" },
-    { name = "xmsinterp", version = "7.0.12" }
+    { name = "xmscore", version = "7.1.0" },
+    { name = "xmsgrid", version = "9.1.3" },
+    { name = "xmsinterp", version = "7.0.13" }
 ]
 
 extra_export_sources = [
@@ -110,3 +110,4 @@ pybind_headers = [
 python_versions = ["3.10", "3.13", "3.14"]
 mac_python_versions = ["3.13", "3.14"]
 linux_python_versions = ["3.13", "3.14"]
+windows_wheel_repair = true
