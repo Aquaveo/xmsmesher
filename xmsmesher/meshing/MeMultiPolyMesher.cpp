@@ -1161,6 +1161,56 @@ void MeMultiPolyMesherUnitTests::testEmptyOuterPolygon()
 
   TS_ASSERT_EQUALS(expected, errors);
 } // MeMultiPolyMesherUnitTests::testEmptyOuterPolygon
+//------------------------------------------------------------------------------
+/// \brief Fixing point connections must not mesh the hole or the convex hull.
+///
+/// For this polygon the point connection fixer removes as many points as it
+/// adds, so the point count is unchanged. The new triangulation covered the
+/// hole and the convex hull, and it used to be kept untrimmed (Mantis 16380).
+//------------------------------------------------------------------------------
+void MeMultiPolyMesherUnitTests::testFixPointConnectionsLeavesHoleEmpty()
+{
+  const VecPt3d outer = {{9.83, -5.7, 0.0},   {6.05, -9.39, 0.0},  {4.17, -8.94, 0.0},
+                         {-2.85, -9.11, 0.0}, {-4.23, -10.42, 0.0}, {-5.53, -9.67, 0.0},
+                         {-6.39, -9.88, 0.0}, {-4.37, 10.78, 0.0},  {3.13, 7.63, 0.0},
+                         {3.88, 7.19, 0.0}};
+  const VecPt3d hole = {{2.34, 2.87, 0.0},
+                        {-1.31, 3.21, 0.0},
+                        {-1.99, 1.18, 0.0},
+                        {-1.69, -0.11, 0.0},
+                        {2.41, 1.04, 0.0}};
+  MeMultiPolyMesherIo io;
+  MePolyInput poly(outer, {hole}, 0.1);
+  poly.m_removeInternalFourTrianglePts = true;
+  poly.m_fixPointConnections = true;
+  io.m_polys.push_back(poly);
+
+  BSHP<MeMultiPolyMesher> mesher = MeMultiPolyMesher::New();
+  TS_ASSERT(mesher->MeshIt(io));
+
+  double meshArea = 0.0;
+  int cellsInHole = 0;
+  for (size_t i = 0; i + 1 < io.m_cells.size();)
+  {
+    ++i; // cell type
+    int numPts = io.m_cells[i++];
+    VecPt3d cellPts;
+    Pt3d centroid;
+    for (int j = 0; j < numPts; ++j)
+    {
+      const Pt3d& pt = io.m_points[io.m_cells[i++]];
+      cellPts.push_back(pt);
+      centroid += pt / numPts;
+    }
+    meshArea += fabs(gmPolygonArea(&cellPts[0], cellPts.size()));
+    if (gmPointInPolygon2D(hole, centroid) > 0)
+      ++cellsInHole;
+  }
+  double polyArea =
+    fabs(gmPolygonArea(&outer[0], outer.size())) - fabs(gmPolygonArea(&hole[0], hole.size()));
+  TS_ASSERT_EQUALS(0, cellsInHole);
+  TS_ASSERT_DELTA(polyArea, meshArea, 1.0e-6);
+} // MeMultiPolyMesherUnitTests::testFixPointConnectionsLeavesHoleEmpty
 //} // namespace xms
 
 #endif // CXX_TEST

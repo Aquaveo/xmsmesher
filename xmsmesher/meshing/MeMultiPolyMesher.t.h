@@ -30,6 +30,7 @@ public:
   void testCheckForIntersections4();
   void testCheckForIntersections5();
   void testEmptyOuterPolygon();
+  void testFixPointConnectionsLeavesHoleEmpty();
 };
 
 //} // namespace xms
