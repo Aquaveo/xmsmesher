@@ -759,19 +759,21 @@ void MePolyMesherImpl::FixPointsWithTooManyConnections()
   {
     VecInt noDeletePts(GetPointsNoDelete());
     int nPts = m_tin->NumPoints();
+    BSHP<TrTin> oldTin = m_tin;
     BSHP<MePointConnectionFixer> fixer = MePointConnectionFixer::New(m_tin);
     m_tin = fixer->Fix(noDeletePts);
-    if (m_tin->NumPoints() != nPts)
+    // Fix() returns the same TIN when it changed nothing. Any other TIN is a
+    // fresh triangulation of all the points that covers the holes and the
+    // convex hull, so it must be trimmed even when the fixer removed N points
+    // and added N (the point count alone does not show that).
+    if (m_tin != oldTin)
     {
       m_points = m_tin->PointsPtr();
       FindAllPolyPointIdxs();
       AddBreaklines();
       DeleteTrianglesOutsidePolys();
     }
-    else
-    {
-      done = true;
-    }
+    done = m_tin == oldTin || m_tin->NumPoints() == nPts;
   }
 } // MePolyMesherImpl::FixPointsWithTooManyConnections
 //------------------------------------------------------------------------------
