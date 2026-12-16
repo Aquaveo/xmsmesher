@@ -34,6 +34,12 @@ public:
       int a_nx, int a_ny,
       const VecFlt& a_values,
       float a_nodata = -1.0e38f);
+  static BSHP<InterpRasterSizeFunction> New(
+      double a_x0, double a_y0,
+      double a_dx, double a_dy,
+      int a_nx, int a_ny,
+      VecFlt&& a_values,
+      float a_nodata = -1.0e38f);
 
   virtual ~InterpRasterSizeFunction();
 

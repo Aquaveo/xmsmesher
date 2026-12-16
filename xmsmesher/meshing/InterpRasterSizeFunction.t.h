@@ -28,6 +28,8 @@ class InterpRasterSizeFunctionUnitTests : public CxxTest::TestSuite
 {
 public:
   void testNewValidConstruction();
+  void testNewMovesValuesWithoutCopying();
+  void testNewCopiesConstValues();
   void testNewThrowsOnNonPositiveNx();
   void testNewThrowsOnNonPositiveNy();
   void testNewThrowsOnZeroDx();

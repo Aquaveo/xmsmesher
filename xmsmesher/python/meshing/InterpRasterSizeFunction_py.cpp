@@ -18,6 +18,53 @@
 //----- Namespace declaration --------------------------------------------------
 namespace py = pybind11;
 
+//----- Internal functions -----------------------------------------------------
+namespace
+{
+//------------------------------------------------------------------------------
+/// \brief Copies raster size values into one VecFlt, in row-major order.
+///
+/// A NumPy array must be flat or shaped (a_ny, a_nx). A C-contiguous native
+/// float64 or float32 array is read straight from its buffer; any other array
+/// (strided, Fortran order, byte-swapped, another type) goes through one
+/// float32 C-order copy first. Anything else is read as a Python iterable.
+/// \param[in] a_values: NumPy array or iterable of size values.
+/// \param[in] a_nx: Number of raster columns.
+/// \param[in] a_ny: Number of raster rows.
+/// \return The values, in row-major order.
+//------------------------------------------------------------------------------
+xms::VecFlt iVecFltFromValues(const py::object& a_values, int a_nx, int a_ny)
+{
+  using DoubleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
+  using FloatArray = py::array_t<float, py::array::c_style | py::array::forcecast>;
+  if (py::isinstance<py::array>(a_values))
+  {
+    py::array array = a_values.cast<py::array>();
+    bool flat = array.ndim() == 1;
+    bool rowsByColumns = array.ndim() == 2 && array.shape(0) == a_ny && array.shape(1) == a_nx;
+    if (!flat && !rowsByColumns)
+      throw py::value_error("InterpRasterSizeFunction: a values array must be flat or shaped (ny, nx).");
+    if (py::isinstance<py::array_t<double, py::array::c_style>>(array))
+    {
+      // Already C-contiguous native float64, so this wraps the same buffer without copying.
+      DoubleArray doubles(array);
+      const double* data = doubles.data();
+      xms::VecFlt values(static_cast<size_t>(doubles.size()));
+      for (size_t i = 0; i < values.size(); ++i)
+        values[i] = static_cast<float>(data[i]);
+      return values;
+    }
+    // Wraps a C-contiguous native float32 array as is; otherwise makes one float32 copy.
+    // The constructor, unlike ensure(), keeps the Python error when conversion fails.
+    FloatArray floats(array);
+    return xms::VecFlt(floats.data(), floats.data() + floats.size());
+  }
+  if (!py::isinstance<py::iterable>(a_values))
+    throw py::type_error("InterpRasterSizeFunction: values must be a NumPy array or an iterable.");
+  return std::move(*xms::VecFltFromPyIter(a_values.cast<py::iterable>()));
+} // iVecFltFromValues
+} // namespace
+
 //----- Python Interface -------------------------------------------------------
 PYBIND11_DECLARE_HOLDER_TYPE(T, boost::shared_ptr<T>);
 
@@ -34,9 +81,9 @@ void initInterpRasterSizeFunction(py::module& m)
 
   iRsf.def(
     py::init([](double x0, double y0, double dx, double dy,
-                int nx, int ny, py::iterable values, float nodata) {
-      boost::shared_ptr<xms::VecFlt> vec_values = xms::VecFltFromPyIter(values);
-      return xms::InterpRasterSizeFunction::New(x0, y0, dx, dy, nx, ny, *vec_values, nodata);
+                int nx, int ny, py::object values, float nodata) {
+      return xms::InterpRasterSizeFunction::New(x0, y0, dx, dy, nx, ny,
+                                                iVecFltFromValues(values, nx, ny), nodata);
     }),
     py::arg("x0"), py::arg("y0"),
     py::arg("dx"), py::arg("dy"),

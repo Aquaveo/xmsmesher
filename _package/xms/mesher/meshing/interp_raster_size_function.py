@@ -23,7 +23,11 @@ class InterpRasterSizeFunction(Interpolator):
             dy (float): Pixel height (negative for north-up rasters).
             nx (int): Number of columns.
             ny (int): Number of rows.
-            values (iterable): Flat row-major array of size values; length must be nx * ny.
+            values (numpy.ndarray | iterable): Size values in row-major order, nx * ny of them. A NumPy
+                array must be flat or shaped (ny, nx). A C-contiguous float64 or float32 array is read
+                straight from its buffer; other arrays go through one float32 copy. Pass the array
+                itself rather than ``values.tolist()``: a list of a large raster costs about 32 bytes
+                per cell.
             nodata (float): Nodata sentinel value (informational only).
             **kwargs (dict): Generic keyword arguments
         """
