@@ -17,6 +17,7 @@
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 // 4. External Library Headers
 
@@ -42,7 +43,7 @@ public:
   InterpRasterSizeFunctionImpl(double a_x0, double a_y0,
                                double a_dx, double a_dy,
                                int a_nx, int a_ny,
-                               const VecFlt& a_values,
+                               VecFlt&& a_values,
                                float a_nodata)
   : m_x0(a_x0)
   , m_y0(a_y0)
@@ -55,7 +56,7 @@ public:
   , m_truncMin(0.0)
   , m_truncMax(0.0)
   {
-    m_values = BSHP<VecFlt>(new VecFlt(a_values));
+    m_values = BSHP<VecFlt>(new VecFlt(std::move(a_values)));
     BuildCornerGeometry();
   }
 
@@ -210,6 +211,30 @@ BSHP<InterpRasterSizeFunction> InterpRasterSizeFunction::New(
     const VecFlt& a_values,
     float a_nodata)
 {
+  return New(a_x0, a_y0, a_dx, a_dy, a_nx, a_ny, VecFlt(a_values), a_nodata);
+}
+//------------------------------------------------------------------------------
+/// \brief Creates a new InterpRasterSizeFunction that takes over a_values
+///        without copying it, so a large raster is held only once.
+/// \param[in] a_x0    X of the upper-left raster corner in display CRS.
+/// \param[in] a_y0    Y of the upper-left raster corner in display CRS.
+/// \param[in] a_dx    Pixel width (positive).
+/// \param[in] a_dy    Pixel height (negative for north-up rasters).
+/// \param[in] a_nx    Number of columns.
+/// \param[in] a_ny    Number of rows.
+/// \param[in] a_values Flat row-major array of size values; length must be a_nx * a_ny.
+///                    Left unchanged if the arguments are invalid (std::invalid_argument);
+///                    otherwise moved from, even if a later allocation throws.
+/// \param[in] a_nodata Nodata sentinel (informational only).
+/// \return Shared pointer to InterpRasterSizeFunction.
+//------------------------------------------------------------------------------
+BSHP<InterpRasterSizeFunction> InterpRasterSizeFunction::New(
+    double a_x0, double a_y0,
+    double a_dx, double a_dy,
+    int a_nx, int a_ny,
+    VecFlt&& a_values,
+    float a_nodata)
+{
   if (a_nx <= 0 || a_ny <= 0)
     throw std::invalid_argument("InterpRasterSizeFunction: nx and ny must be positive.");
   if (a_dx == 0.0 || a_dy == 0.0)
@@ -217,8 +242,8 @@ BSHP<InterpRasterSizeFunction> InterpRasterSizeFunction::New(
   if (a_values.size() != static_cast<size_t>(a_nx) * static_cast<size_t>(a_ny))
     throw std::invalid_argument("InterpRasterSizeFunction: values.size() must equal nx * ny.");
 
-  BSHP<InterpRasterSizeFunctionImpl> impl(
-    new InterpRasterSizeFunctionImpl(a_x0, a_y0, a_dx, a_dy, a_nx, a_ny, a_values, a_nodata));
+  BSHP<InterpRasterSizeFunctionImpl> impl(new InterpRasterSizeFunctionImpl(
+    a_x0, a_y0, a_dx, a_dy, a_nx, a_ny, std::move(a_values), a_nodata));
   return BDPC<InterpRasterSizeFunction>(impl);
 }
 
@@ -284,6 +309,34 @@ void InterpRasterSizeFunctionUnitTests::testNewValidConstruction()
   std::string s = interp->ToString();
   TS_ASSERT(s.find("InterpRasterSizeFunction") != std::string::npos);
 } // InterpRasterSizeFunctionUnitTests::testNewValidConstruction
+//------------------------------------------------------------------------------
+/// \brief tests that New with an rvalue keeps the caller's buffer instead of
+///        copying it, so a large raster is held only once
+//------------------------------------------------------------------------------
+void InterpRasterSizeFunctionUnitTests::testNewMovesValuesWithoutCopying()
+{
+  VecFlt values = {1.0f, 2.0f, 3.0f, 4.0f};
+  const float* buffer = values.data();
+  BSHP<InterpRasterSizeFunction> interp =
+    InterpRasterSizeFunction::New(0.0, 10.0, 5.0, -5.0, 2, 2, std::move(values));
+  const VecFlt& scalars = *interp->GetScalars();
+  TS_ASSERT_EQUALS(buffer, scalars.data());
+  VecFlt baseScalars = {1.0f, 2.0f, 3.0f, 4.0f};
+  TS_ASSERT_EQUALS_VEC(baseScalars, scalars);
+} // InterpRasterSizeFunctionUnitTests::testNewMovesValuesWithoutCopying
+//------------------------------------------------------------------------------
+/// \brief tests that New with a const reference copies the values and leaves
+///        the caller's vector unchanged
+//------------------------------------------------------------------------------
+void InterpRasterSizeFunctionUnitTests::testNewCopiesConstValues()
+{
+  const VecFlt values = {1.0f, 2.0f, 3.0f, 4.0f};
+  BSHP<InterpRasterSizeFunction> interp =
+    InterpRasterSizeFunction::New(0.0, 10.0, 5.0, -5.0, 2, 2, values);
+  const VecFlt& scalars = *interp->GetScalars();
+  TS_ASSERT_DIFFERS(values.data(), scalars.data());
+  TS_ASSERT_EQUALS_VEC(values, scalars);
+} // InterpRasterSizeFunctionUnitTests::testNewCopiesConstValues
 //------------------------------------------------------------------------------
 /// \brief tests that New throws when nx is not positive
 //------------------------------------------------------------------------------
